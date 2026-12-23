@@ -71,6 +71,7 @@ TRIALS_CSV_FIELDS = [
     "TCP_Receive_Timestamp",
     "Fatigue_Score",
     "MI_Clarity_Score",
+    "Self_Acc_Score",
 ]
 
 RUN_RATINGS_FIELDS = [
@@ -80,6 +81,11 @@ RUN_RATINGS_FIELDS = [
     "Completed_At",
     "Fatigue_Score",
     "MI_Clarity_Score",
+    "Acc_UL",
+    "Acc_DL",
+    "Acc_UR",
+    "Acc_DR",
+    "Acc_Mean",
     "EEG_Samples",
     "EEG_Counter_Drops",
     "fNIRS_Frames",
@@ -1112,12 +1118,24 @@ class DualModalSessionManager:
         clarity_score: int | str,
         seg_qc: dict[str, Any] | None = None,
         notes: str = "",
+        dir_acc_scores: dict[str, int | str] | None = None,
     ) -> None:
-        """回填当前 Run 所有试次的疲劳度/动觉清晰度评分，并写入 run_ratings.csv。"""
+        """回填当前 Run 所有试次的疲劳度、动觉清晰度与四方向主观准确率自评，并写入 run_ratings.csv。"""
+        acc = dir_acc_scores or {}
+        acc_ul = acc.get("UL", "")
+        acc_dl = acc.get("DL", "")
+        acc_ur = acc.get("UR", "")
+        acc_dr = acc.get("DR", "")
+        acc_vals = [float(v) for v in (acc_ul, acc_dl, acc_ur, acc_dr) if str(v).strip() != ""]
+        acc_mean: float | str = round(sum(acc_vals) / len(acc_vals), 2) if acc_vals else ""
+
         for r in self._trial_rows:
             if str(r.get("Run_ID")) == str(run_id):
                 r["Fatigue_Score"] = fatigue_score
                 r["MI_Clarity_Score"] = clarity_score
+                mi_cls = str(r.get("MI_Class") or "")
+                if mi_cls in acc and str(acc[mi_cls]).strip() != "":
+                    r["Self_Acc_Score"] = acc[mi_cls]
         with self.trials_csv.open("w", newline="", encoding="utf-8-sig") as f:
             w = csv.DictWriter(f, fieldnames=TRIALS_CSV_FIELDS)
             w.writeheader()
@@ -1132,6 +1150,11 @@ class DualModalSessionManager:
             "Completed_At": dt.datetime.now().isoformat(timespec="seconds"),
             "Fatigue_Score": fatigue_score,
             "MI_Clarity_Score": clarity_score,
+            "Acc_UL": acc_ul,
+            "Acc_DL": acc_dl,
+            "Acc_UR": acc_ur,
+            "Acc_DR": acc_dr,
+            "Acc_Mean": acc_mean,
             "EEG_Samples": eeg_qc.get("n_samples", ""),
             "EEG_Counter_Drops": eeg_qc.get("counter_drops", ""),
             "fNIRS_Frames": fn_qc.get("n_frames", ""),

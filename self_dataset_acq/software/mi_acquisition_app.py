@@ -1012,6 +1012,7 @@ class StimulusRunner:
                     "TCP_Receive_Timestamp": tcp_recv_ts,
                     "Fatigue_Score": "",
                     "MI_Clarity_Score": "",
+                    "Self_Acc_Score": "",
                 }
             )
 
@@ -1041,7 +1042,7 @@ class StimulusRunner:
         self.wait_for_space("练习阶段结束！", ["请与受试者确认动觉想象方式，准备好后按 Space 进入正式实验。"])
 
     def run_break_and_rating_screen(self, run_idx: int, total_runs: int, run_id: str, seg_qc: dict[str, Any]) -> None:
-        """Run 间休息计时 + 双模态质控汇总 + 1–7 李克特主观打分（疲劳度 & 动觉清晰度）。"""
+        """Run 间休息计时 + 双模态质控汇总 + 1–7 李克特主观打分（疲劳度、动觉清晰度与四方向主观准确率自评）。"""
         min_break = float(self.params["timing"]["min_run_break_s"])
         r_cfg = self.cfg.get("ratings", {})
         need_rating = bool(r_cfg.get("enabled", True))
@@ -1051,7 +1052,14 @@ class StimulusRunner:
 
         if self.auto_advance:
             time.sleep(0.25)  # 模拟短暂停留，验证 break_after_run 独立分段与连续性
-            self.rec.update_run_ratings(run_id, 2, 6, seg_qc=seg_qc, notes="auto_advance")
+            self.rec.update_run_ratings(
+                run_id,
+                2,
+                6,
+                seg_qc=seg_qc,
+                notes="auto_advance",
+                dir_acc_scores={"UL": 6, "DL": 5, "UR": 6, "DR": 5},
+            )
             self.rec.save_segment(
                 f"break_after_run_{run_idx:02d}",
                 segment_type="break",
@@ -1060,9 +1068,19 @@ class StimulusRunner:
             )
             return
 
-        fatigue: int | None = None
-        clarity: int | None = None
+        # 6 项有序打分：疲劳度、动觉清晰度 + 四方向主观准确率自评（UL / DL / UR / DR）
+        score_keys = ["fatigue", "clarity", "UL", "DL", "UR", "DR"]
+        scores: dict[str, int | None] = {k: None for k in score_keys}
         t0 = time.perf_counter()
+
+        def _dir_acc_dict() -> dict[str, int | str]:
+            return {k: (scores[k] if scores[k] is not None else "") for k in ("UL", "DL", "UR", "DR")}
+
+        def _next_empty_key() -> str | None:
+            for k in score_keys:
+                if scores[k] is None:
+                    return k
+            return None
 
         eeg_qc = seg_qc.get("eeg", {})
         fn_qc = seg_qc.get("fnirs", {})
@@ -1075,10 +1093,12 @@ class StimulusRunner:
         while True:
             elapsed = time.perf_counter() - t0
             remain = max(0.0, min_break - elapsed)
-            ready_next = (is_last or remain <= 0.0) and (not need_rating or (fatigue is not None and clarity is not None))
+            cur_key = _next_empty_key()
+            all_rated = (not need_rating) or (cur_key is None)
+            ready_next = (is_last or remain <= 0.0) and all_rated
 
             self.screen.fill(self.bg)
-            title = f"Run {run_idx}/{total_runs} 已完成！" + ("（最后一组，打分后结束）" if is_last else "（Run 间休息）")
+            title = f"Run {run_idx}/{total_runs} 已完成！" + ("（最后一组，打分后结束）" if is_last else "（Run 间休息与问卷打分）")
             lines: list[tuple[str, pygame.font.Font, tuple[int, int, int]]] = [
                 (title, self.f_title, self.accent),
                 (qc_line, self.f_small, self.fg),
@@ -1092,55 +1112,84 @@ class StimulusRunner:
                     lines.append((f"已休息 {mm:02d}:{ss:02d}  |  已满足最少休息时间，检查完设备即可继续", self.f_body, self.accent))
 
             if need_rating:
-                f_str = f"[{fatigue}]" if fatigue is not None else "[待输入: 按数字键 1–7]"
-                c_str = f"[{clarity}]" if clarity is not None else "[待输入: 按数字键 1–7]"
-                lines.append((f"主观疲劳度 ({s_min}=完全不累 ~ {s_max}=非常疲劳):  {f_str}", self.f_body, self.fg if fatigue else self.warn))
-                lines.append((f"动觉清晰度 ({s_min}=完全模糊 ~ {s_max}=非常清晰):  {c_str}", self.f_body, self.fg if clarity else self.warn))
-                lines.append(("（按 Backspace 可清除重填）", self.f_small, self.muted))
+                def _fmt(key: str) -> str:
+                    if scores[key] is not None:
+                        return f"[{scores[key]}]"
+                    return "[▶按1-7]" if cur_key == key else "[待填]"
+
+                f_col = self.accent if scores["fatigue"] is not None else (self.warn if cur_key == "fatigue" else self.fg)
+                c_col = self.accent if scores["clarity"] is not None else (self.warn if cur_key == "clarity" else self.fg)
+                acc_done = all(scores[k] is not None for k in ("UL", "DL", "UR", "DR"))
+                acc_active = cur_key in ("UL", "DL", "UR", "DR")
+                acc_col = self.accent if acc_done else (self.warn if acc_active else self.fg)
+
+                lines.append((f"1. 主观疲劳度 ({s_min}=完全不累 ~ {s_max}=非常疲劳):  {_fmt('fatigue')}", self.f_body, f_col))
+                lines.append((f"2. 动觉清晰度 ({s_min}=完全模糊 ~ {s_max}=非常清晰):  {_fmt('clarity')}", self.f_body, c_col))
+                lines.append((f"3. 四方向主观准确率自评 ({s_min}=基本不准 ~ {s_max}=非常准确):", self.f_body, acc_col))
+                lines.append(
+                    (
+                        f"左上(UL): {_fmt('UL')}   左下(DL): {_fmt('DL')}   "
+                        f"右上(UR): {_fmt('UR')}   右下(DR): {_fmt('DR')}",
+                        self.f_body,
+                        acc_col,
+                    )
+                )
+                lines.append(("（按数字键 1–7 依次录入 6 项评分，按 Backspace 撤销上一项）", self.f_small, self.muted))
 
             if ready_next:
                 action_txt = "按 Space 结束实验并汇总" if is_last else f"按 Space 启动 Run {run_idx + 1}"
                 lines.append((action_txt, self.f_body, self.accent))
             else:
-                hint_txt = "请先完成以上评分；如需跳过剩余倒计时可按 Shift+Space"
+                hint_txt = "请先完成以上 6 项评分；如需跳过剩余倒计时可按 Shift+Space"
                 lines.append((hint_txt, self.f_small, self.muted))
 
-            self._blit_center_lines(lines, y_center=self.cy - 25, line_gap=14)
-            self._draw_status_badge(self.h - 105)
+            self._blit_center_lines(lines, y_center=self.cy - 20, line_gap=11)
+            self._draw_status_badge(self.h - 100)
             pygame.display.flip()
 
             for ev in pygame.event.get():
                 if ev.type == pygame.QUIT:
-                    self.rec.update_run_ratings(run_id, fatigue or "", clarity or "", seg_qc=seg_qc)
+                    self.rec.update_run_ratings(
+                        run_id,
+                        scores["fatigue"] or "",
+                        scores["clarity"] or "",
+                        seg_qc=seg_qc,
+                        dir_acc_scores=_dir_acc_dict(),
+                    )
                     raise ExperimentAborted("窗口关闭")
                 if ev.type == pygame.KEYDOWN:
                     if ev.key == pygame.K_ESCAPE and self._confirm_exit():
-                        self.rec.update_run_ratings(run_id, fatigue or "", clarity or "", seg_qc=seg_qc)
+                        self.rec.update_run_ratings(
+                            run_id,
+                            scores["fatigue"] or "",
+                            scores["clarity"] or "",
+                            seg_qc=seg_qc,
+                            dir_acc_scores=_dir_acc_dict(),
+                        )
                         raise ExperimentAborted("Run 间按 ESC 安全退出")
                     if ev.key == pygame.K_BACKSPACE:
-                        if clarity is not None:
-                            clarity = None
-                        else:
-                            fatigue = None
+                        for k in reversed(score_keys):
+                            if scores[k] is not None:
+                                scores[k] = None
+                                break
                     elif need_rating and pygame.K_1 <= ev.key <= pygame.K_9:
                         val = ev.key - pygame.K_0
-                        if s_min <= val <= s_max:
-                            if fatigue is None:
-                                fatigue = val
-                            elif clarity is None:
-                                clarity = val
+                        if s_min <= val <= s_max and cur_key is not None:
+                            scores[cur_key] = val
                     elif need_rating and pygame.K_KP1 <= ev.key <= pygame.K_KP9:
                         val = ev.key - pygame.K_KP0
-                        if s_min <= val <= s_max:
-                            if fatigue is None:
-                                fatigue = val
-                            elif clarity is None:
-                                clarity = val
+                        if s_min <= val <= s_max and cur_key is not None:
+                            scores[cur_key] = val
                     elif ev.key == pygame.K_SPACE:
                         shift_down = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
-                        ratings_ok = (not need_rating) or (fatigue is not None and clarity is not None)
-                        if ratings_ok and (ready_next or shift_down):
-                            self.rec.update_run_ratings(run_id, fatigue if fatigue is not None else "", clarity if clarity is not None else "", seg_qc=seg_qc)
+                        if all_rated and (ready_next or shift_down):
+                            self.rec.update_run_ratings(
+                                run_id,
+                                scores["fatigue"] if scores["fatigue"] is not None else "",
+                                scores["clarity"] if scores["clarity"] is not None else "",
+                                seg_qc=seg_qc,
+                                dir_acc_scores=_dir_acc_dict(),
+                            )
                             self.rec.save_segment(
                                 f"break_after_run_{run_idx:02d}",
                                 segment_type="break",
