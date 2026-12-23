@@ -602,7 +602,7 @@ class StimulusRunner:
 
     def draw_rest_active(self) -> None:
         self.screen.fill(self.bg)
-        self._blit_center_lines([("请放松休息（可眨眼）", self.f_body, self.muted)])
+        self._blit_center_lines([("请放松休息", self.f_body, self.muted)])
         pygame.display.flip()
 
     def draw_eog_target(self, action: str, show_target: bool) -> None:
