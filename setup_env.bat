@@ -39,7 +39,5 @@ if not exist "data\self_collected\vendor\ndi_v1.3.2\DLL" (
 
 echo.
 echo [3/3] 环境初始化完成！
-echo 下一步：请将慧创 NDI V1.3.2 的 5 个 DLL 文件复制到：
-echo   %cd%\data\self_collected\vendor\ndi_v1.3.2\DLL\
-echo 之后双击 start_acquisition.bat 即可启动采集软件。
+echo NDI V1.3.2 DLL 已就位，现在直接双击 start_acquisition.bat 即可启动采集软件。
 pause

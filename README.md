@@ -17,13 +17,7 @@
    cd eeg-fnirs-mi-acquisition
    .\setup_env.bat
    ```
-3. **拷入慧创闭源 NDI V1.3.2 DLL（共 5 个文件，不入 git）**：
-   将以下 5 个文件复制到本目录的 `data\self_collected\vendor\ndi_v1.3.2\DLL\` 下：
-   - `NDILib.dll`
-   - `NDILib.dll.config`
-   - `HPSocketCS.dll`
-   - `HPSocket4C_U.dll`
-   - `HPSocket4C-SSL_U.dll`
+3. **NDI V1.3.2 DLL 已内置**：所需的 5 个 DLL 文件已随本仓库放置在 `data\self_collected\vendor\ndi_v1.3.2\DLL\` 下，拉取后无需额外拷贝，直接进入下一步即可。
 4. **离线体检与启动**：
    ```powershell
    # 1) 验证 NDI V1.3.2 DLL 加载正常

@@ -1,5 +1,7 @@
-# 原始生理数据、闭源 NDI DLL、运行缓存与台账均不入库
-/data/
+# 原始生理数据与运行缓存不入库（本次临时打包放行 data/self_collected/vendor/ndi_v1.3.2/DLL/）
+data/self_collected/raw/
+data/self_collected/qc_runs/
+data/self_collected/last_fnirs_endpoint.json
 .venv/
 venv/
 __pycache__/
@@ -14,7 +16,6 @@ __pycache__/
 *.edf
 *.bdf
 *.xdf
-*.dll
 *.pyd
 *.exe
 .env
