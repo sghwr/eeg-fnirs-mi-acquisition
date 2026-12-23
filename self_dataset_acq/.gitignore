@@ -1,0 +1,47 @@
+# 原始生理信号与采集导出文件（一律不入库；请存放至 data/self_collected/）
+raw/
+recordings/
+pilot/
+*.xdf
+*.edf
+*.bdf
+*.cnt
+*.eeg
+*.vhdr
+*.vmrk
+*.snirf
+*.wl1
+*.wl2
+*.mat
+*.npz
+*.npy
+*.hdf5
+*.h5
+*.zip
+*.rar
+*.7z
+
+# 被试隐私与知情同意材料（严禁入库）
+pii/
+consent/
+*id_map*
+*identity*
+*姓名*
+*联系方式*
+
+# 第三方闭源 SDK / 驱动二进制（严禁入库；请存放至 data/self_collected/vendor/）
+vendor/
+*.dll
+*.pyd
+*.exe
+*.pdb
+
+# 刺激大媒体、临时日志与运行缓存
+stimuli_media/
+*.mp4
+*.avi
+*.mov
+*.wav
+*.log
+__pycache__/
+*.py[cod]

@@ -1,0 +1,9 @@
+# 四方向运动感觉想象 EEG-fNIRS 同步采集软件依赖
+# 推荐环境：Windows 10/11 + 64位 Python 3.11 ~ 3.13（自带 tkinter）
+# 本机已验证版本：numpy==2.3.1, scipy==1.16.0, pygame==2.6.1, pylsl==1.20.1, pythonnet==3.2.1
+
+numpy>=1.26.0
+scipy>=1.11.0
+pygame>=2.5.0
+pylsl>=1.16.0
+pythonnet>=3.0.0

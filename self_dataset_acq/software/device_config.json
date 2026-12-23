@@ -1,0 +1,244 @@
+{
+  "schema_version": "1.0",
+  "fnirs": {
+    "default_ip": "192.168.3.79",
+    "port": 5566,
+    "auto_connect_on_start": true,
+    "auto_discover_subnet": true,
+    "connect_timeout_s": 3.5,
+    "discover_timeout_s": 0.35,
+    "wait_connect_sec": 20.0,
+    "wait_stream_sec": 180.0,
+    "ndi_version_preference": "1.3.2",
+    "saturation_threshold": 1799.0
+  },
+  "eeg": {
+    "stream_type": "EEG",
+    "stream_name": null,
+    "connect_timeout_s": 8.0,
+    "wait_eeg_sec": 120.0,
+    "record_all_channels": true,
+    "high_amp_warn_uv": 250.0
+  },
+  "default_preset": "standard_4s_10_12",
+  "presets": {
+    "standard_4s_10_12": {
+      "label": "方案标准版（正式采集：4s MI + 10-12s Rest）",
+      "description": "严格按《四方向运动感觉想象实验设计方案_修订版》，内置 2.5s Rest 前段静默缓冲（含在 Rest 内，设 0 即原版）",
+      "stages": {
+        "resting_eo": true,
+        "resting_ec": true,
+        "eog_calib": true,
+        "practice": true,
+        "formal_runs": true
+      },
+      "timing": {
+        "resting_eo_s": 120.0,
+        "resting_ec_s": 120.0,
+        "baseline_s": 2.0,
+        "cue_s": 2.0,
+        "mi_s": 4.0,
+        "rest_quiet_buffer_s": 2.5,
+        "rest_iti_choices_s": [10.0, 11.0, 12.0],
+        "min_run_break_s": 120.0
+      },
+      "eog": {
+        "blink_count": 6,
+        "blink_cue_s": 1.2,
+        "blink_isi_s": 1.3,
+        "cardinal_repeats": 2,
+        "diagonal_repeats": 2,
+        "saccade_hold_s": 1.2,
+        "saccade_return_s": 1.3
+      },
+      "structure": {
+        "practice_trials": 8,
+        "n_runs": 5,
+        "trials_per_run": 24,
+        "microblock_size": 8,
+        "max_consecutive_same": 2
+      }
+    },
+    "pilot_5s_12_15": {
+      "label": "预实验加长版 A（5s MI + 12-15s Rest）",
+      "description": "用于预实验对比更长 MI 窗口与更充裕 fNIRS 血氧回落时间",
+      "stages": {
+        "resting_eo": true,
+        "resting_ec": true,
+        "eog_calib": true,
+        "practice": true,
+        "formal_runs": true
+      },
+      "timing": {
+        "resting_eo_s": 120.0,
+        "resting_ec_s": 120.0,
+        "baseline_s": 2.0,
+        "cue_s": 2.0,
+        "mi_s": 5.0,
+        "rest_quiet_buffer_s": 2.5,
+        "rest_iti_choices_s": [12.0, 13.0, 14.0, 15.0],
+        "min_run_break_s": 120.0
+      },
+      "eog": {
+        "blink_count": 6,
+        "blink_cue_s": 1.2,
+        "blink_isi_s": 1.3,
+        "cardinal_repeats": 2,
+        "diagonal_repeats": 2,
+        "saccade_hold_s": 1.2,
+        "saccade_return_s": 1.3
+      },
+      "structure": {
+        "practice_trials": 8,
+        "n_runs": 5,
+        "trials_per_run": 24,
+        "microblock_size": 8,
+        "max_consecutive_same": 2
+      }
+    },
+    "pilot_6s_12_15": {
+      "label": "预实验加长版 B（6s MI + 12-15s Rest）",
+      "description": "用于预实验测试 6s 持续动觉想象与 12-15s 休息窗口",
+      "stages": {
+        "resting_eo": true,
+        "resting_ec": true,
+        "eog_calib": true,
+        "practice": true,
+        "formal_runs": true
+      },
+      "timing": {
+        "resting_eo_s": 120.0,
+        "resting_ec_s": 120.0,
+        "baseline_s": 2.0,
+        "cue_s": 2.0,
+        "mi_s": 6.0,
+        "rest_quiet_buffer_s": 2.5,
+        "rest_iti_choices_s": [12.0, 13.0, 14.0, 15.0],
+        "min_run_break_s": 120.0
+      },
+      "eog": {
+        "blink_count": 6,
+        "blink_cue_s": 1.2,
+        "blink_isi_s": 1.3,
+        "cardinal_repeats": 2,
+        "diagonal_repeats": 2,
+        "saccade_hold_s": 1.2,
+        "saccade_return_s": 1.3
+      },
+      "structure": {
+        "practice_trials": 8,
+        "n_runs": 5,
+        "trials_per_run": 24,
+        "microblock_size": 8,
+        "max_consecutive_same": 2
+      }
+    },
+    "quick_demo": {
+      "label": "快速联调演示版（约 2 分钟走完全流程）",
+      "description": "缩短各阶段时长，便于双机联调验收与给师姐/被试演示操作流程",
+      "stages": {
+        "resting_eo": true,
+        "resting_ec": true,
+        "eog_calib": true,
+        "practice": true,
+        "formal_runs": true
+      },
+      "timing": {
+        "resting_eo_s": 5.0,
+        "resting_ec_s": 5.0,
+        "baseline_s": 1.0,
+        "cue_s": 1.0,
+        "mi_s": 2.0,
+        "rest_quiet_buffer_s": 1.0,
+        "rest_iti_choices_s": [3.0, 4.0],
+        "min_run_break_s": 3.0
+      },
+      "eog": {
+        "blink_count": 2,
+        "blink_cue_s": 0.8,
+        "blink_isi_s": 0.7,
+        "cardinal_repeats": 1,
+        "diagonal_repeats": 1,
+        "saccade_hold_s": 0.8,
+        "saccade_return_s": 0.7
+      },
+      "structure": {
+        "practice_trials": 4,
+        "n_runs": 2,
+        "trials_per_run": 4,
+        "microblock_size": 4,
+        "max_consecutive_same": 2
+      }
+    }
+  },
+  "visual": {
+    "bg_rgb": [38, 38, 38],
+    "fg_rgb": [196, 196, 196],
+    "muted_rgb": [132, 132, 132],
+    "accent_rgb": [130, 190, 155],
+    "warn_rgb": [224, 178, 92],
+    "error_rgb": [216, 108, 108],
+    "cross_arm_px": 28,
+    "cross_thickness_px": 4,
+    "arrow_length_px": 96,
+    "arrow_shaft_width_px": 10,
+    "arrow_head_length_px": 30,
+    "arrow_head_width_px": 28,
+    "mi_dot_radius_px": 14,
+    "quiet_dot_radius_px": 10,
+    "quiet_dot_rgb": [110, 110, 110],
+    "eog_target_offset_ratio": 0.36,
+    "eog_target_radius_px": 14,
+    "windowed_size": [1280, 760],
+    "fullscreen_default": true
+  },
+  "audio": {
+    "enabled": true,
+    "sample_rate": 44100,
+    "ec_start_hz": 440.0,
+    "ec_end_hz": 528.0,
+    "duration_s": 0.35,
+    "volume": 0.25
+  },
+  "ratings": {
+    "enabled": true,
+    "scale_min": 1,
+    "scale_max": 7
+  },
+  "triggers": {
+    "run_start": 90,
+    "baseline_start": 10,
+    "cue_UL": 11,
+    "cue_DL": 12,
+    "cue_UR": 13,
+    "cue_DR": 14,
+    "mi_start": 20,
+    "mi_end": 21,
+    "rest_start": 30,
+    "rest_active": 32,
+    "rest_end": 31,
+    "run_end": 99,
+    "rest_eo_start": 40,
+    "rest_eo_end": 41,
+    "rest_ec_start": 42,
+    "rest_ec_end": 43,
+    "practice_start": 50,
+    "practice_end": 51,
+    "eog_start": 60,
+    "eog_end": 61,
+    "eog_blink": 62,
+    "eog_up": 63,
+    "eog_down": 64,
+    "eog_left": 65,
+    "eog_right": 66,
+    "eog_ul": 67,
+    "eog_dl": 68,
+    "eog_ur": 69,
+    "eog_dr": 70,
+    "pause": 80,
+    "resume": 81
+  },
+  "storage": {
+    "raw_root_rel": "data/self_collected/raw"
+  }
+}
