@@ -15,6 +15,31 @@
   "eeg": {
     "stream_type": "EEG",
     "stream_name": null,
+    "hostname": null,
+    "default_station": "desktop_2p73h8h",
+    "stations": [
+      {
+        "key": "desktop_2p73h8h",
+        "label": "新 EEG 主机（DESKTOP-2P73H8H / eego 1.11）",
+        "hostname": "DESKTOP-2P73H8H",
+        "stream_name": null,
+        "software": "eego 1.11"
+      },
+      {
+        "key": "dell_68d7qf9",
+        "label": "Dell 笔记本（DESKTOP-68D7QF9 / eego 1.9.1）",
+        "hostname": "DESKTOP-68D7QF9",
+        "stream_name": null,
+        "software": "eego 1.9.1"
+      },
+      {
+        "key": "auto",
+        "label": "自动匹配（任意在线 eego LSL 流）",
+        "hostname": null,
+        "stream_name": null,
+        "software": "eego"
+      }
+    ],
     "connect_timeout_s": 8.0,
     "wait_eeg_sec": 120.0,
     "record_all_channels": true,
@@ -135,7 +160,7 @@
     },
     "quick_demo": {
       "label": "快速联调演示版（约 2 分钟走完全流程）",
-      "description": "缩短各阶段时长，便于双机联调验收与给师姐/被试演示操作流程",
+      "description": "缩短各阶段时长，便于双机联调验收与演示操作流程",
       "stages": {
         "resting_eo": true,
         "resting_ec": true,

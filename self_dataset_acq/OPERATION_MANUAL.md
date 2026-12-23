@@ -12,7 +12,7 @@
 
 | 维度 | 本软件负责（In-Scope） | 本软件**不负责**（Out-of-Scope） |
 | --- | --- | --- |
-| **硬件采集与同步** | 自动连接 NirScan TCP `5566`（NDI V1.3.2）与 Dell `eego 1.9.1` LSL（全通道含 BIP）；以刺激控制机 `pylsl.local_clock()` 作为唯一主时钟并发采集、同步发标与质控告警 | 不直接控制放大器 USB 驱动（`eego_sdk`）；不自动遥控 NirScan 点击「开始采集」按钮（需人工确认排布后点击，防单槽位错乱） |
+| **硬件采集与同步** | 自动连接 NirScan TCP `5566`（NDI V1.3.2）与选定 EEG 主机 `eego` LSL（全通道含 BIP，支持 `DESKTOP-2P73H8H / eego 1.11`、`DESKTOP-68D7QF9 / Dell eego 1.9.1` 或自动匹配）；以刺激控制机 `pylsl.local_clock()` 作为唯一主时钟并发采集、同步发标与质控告警 | 不直接控制放大器 USB 驱动（`eego_sdk`）；不自动遥控 NirScan 点击「开始采集」按钮（需人工确认排布后点击，防单槽位错乱） |
 | **视觉与听觉刺激** | 按可配置时序呈现深灰低对比度窄视角刺激（十字 / 对称旋转四向箭头 / 像素级一致中心圆点 / 暗化静默缓冲点 / EOG 扫视点）及闭眼静息柔和提示音 | 不包含在线实时分类解码或神经反馈闭环（Neurofeedback） |
 | **数据保存与连续性** | 全程不断链，按阶段与间隙/休息原子切分并即时落盘（`.npz` + `_qc.json`），生成 `segments_index.json`、`events.csv`、`trials.csv`、`run_ratings.csv`，确保**从双机就绪到实验结束 0 样本丢弃** | 不对原始信号做带通滤波、重参考、ICA、MBLL 浓度转换或切窗特征提取——这些属于下游离线预处理与 `src/data/` 适配器职责 |
 | **流程与质控** | 提供 4 套一键预设与三层全参数调参、Run 间倒计时与 1–7 李克特主观打分、EEG 丢样本/高幅告警与 fNIRS 饱和通道告警、任意 Run 断点续采 | 不替代主试在 `eego` 侧查电极阻抗、在 NirScan 侧调光极耦合与导出 `.nirs` 冷备 |
@@ -36,7 +36,7 @@
 | --- | --- | --- | --- |
 | **刺激控制机（本机）** | Windows 64-bit，Python `3.13.5`（`pygame 2.6.1`, `pylsl 1.20.1 / liblsl 118`, `pythonnet 3.2.1`, `numpy`, `scipy`, `mne`） | 实验室路由器 Wi-Fi（**禁用有 AP 隔离的校园网 `sdu_net`**） | 唯一主时钟（`pylsl.local_clock()`）+ 刺激呈现 + 双路同步采集与落盘中心 |
 | **fNIRS 采集机** | 丹阳慧创 **NirScan V1.2.5** | 同一实验室 Wi-Fi，TCP 服务端端口固定 **`5566`**（默认 `192.168.3.79`） | 本机启动即自动连 `5566`；若 DHCP 换 IP，程序自动扫描同网段 `5566` 并缓存至 `data/self_collected/last_fnirs_endpoint.json` |
-| **EEG 采集机** | Dell 笔记本 + ANT Neuro **`eego 1.9.1`** + USB **`EE-225` 放大器** | 同一实验室 Wi-Fi，原生 LSL 广播（`Enable LSL EEG streaming` 已勾选） | 进入 **`Home → Acquire`** 后自动广播 `type='EEG'`（500 Hz，自适应 66 ch 或含 24 BIP 的 90 ch） |
+| **EEG 采集机** | 可在启动弹窗下拉任选两台 EEG 主机：`DESKTOP-2P73H8H`（ANT Neuro **`eego 1.11`**）或 Dell 笔记本 `DESKTOP-68D7QF9`（ANT Neuro **`eego 1.9.1`**），亦支持「自动匹配」 | 同一实验室 Wi-Fi，原生 LSL 广播（`Enable LSL EEG streaming` 已勾选） | 进入 **`Home → Acquire`** 后自动广播 `type='EEG'`（500 Hz，自适应 66 ch 或含 24 BIP 的 90 ch） |
 
 ### 2.2 本机依赖与闭源 DLL 位置
 
@@ -76,7 +76,7 @@ self_dataset_acq/
 ### 4.1 采前准备（每次上被试前检查）
 
 1. **网络确认**：三台电脑连在**同一个实验室 Wi-Fi**（建议设为「专用网络」）。
-2. **Dell EEG 机准备**：
+2. **EEG 采集机准备（`DESKTOP-2P73H8H` 或 Dell `DESKTOP-68D7QF9`）**：
    - 连接 `EE-225` 放大器并通电，确认右下角 **`AMP` 变绿**；
    - 确认 `Options → Network Operation` 中 **`Enable LSL EEG streaming`** 已勾选；
    - 选好本次 64 导（或含 BIP）Montage，完成阻抗调试后，**保持停留在 `Home → Acquire` 实时波形界面**（此时 LSL 开始推流；若需留 `.cnt` 冷备可顺手点 Record）。
@@ -99,9 +99,13 @@ python -X utf8 self_dataset_acq/software/mi_acquisition_app.py
 1. **第一层（每次 5 秒填完）**：
    - **被试匿名编号**：填匿名编号如 `sub-01`（程序拦截中文姓名）；**Session 编号**：如 `ses-01`。
    - **运行模式**：
-     - `真机双模态采集（自动连 NirScan 5566 + Dell EEG）`：正式采人选此项；
+     - `真机双模态采集（自动连 NirScan 5566 + EEG LSL）`：正式采人选此项；
      - `本机模拟自测`：无需真机，模拟 90 导含 BIP EEG + 11 Hz fNIRS 验收全流程；
-     - `纯视觉演示模式`：不连设备，仅给被试/师姐演示画面。
+     - `纯视觉演示模式`：不连设备，仅用于演示画面。
+   - **EEG 采集主机**（下拉一键切换）：
+     - `新 EEG 主机（DESKTOP-2P73H8H / eego 1.11）`（默认）；
+     - `Dell 笔记本（DESKTOP-68D7QF9 / eego 1.9.1）`；
+     - `自动匹配（任意在线 eego LSL 流）`。
    - **实验预设方案**（下拉一键切换）：
      - `方案标准版（正式采集：4s MI + 10-12s Rest）`：预计 `53.5 min`，内置 `2.5 s` Rest 前段静默缓冲（含在 10–12 s 内）；
      - `预实验加长版 A（5s MI + 12-15s Rest）`：预计 `60.9 min`；
@@ -111,7 +115,7 @@ python -X utf8 self_dataset_acq/software/mi_acquisition_app.py
    - **刺激显示器与全屏**：接外接屏给被试时默认选中副屏全屏；单屏调试可取消勾选「全屏呈现」。
 2. **第二层（点击「展开自定义实验参数」）**：
    - 支持直接修改 `Baseline / Cue / MI / Rest 静默缓冲 / Rest 随机列表 / Run 间最少休息 / 静息时长 / Run 数 / 每 Run 试次数 / 练习次数 / 微块大小 / 同向最多连出次数 / EOG 眨眼次数`；
-   - 将 **Rest 静默缓冲设为 `0`** 即 100% 退回学姐原版；改完可点「保存为该预设默认值」或「恢复学姐方案标准值」。
+   - 将 **Rest 静默缓冲设为 `0`** 即退回无缓冲原版；改完可点「保存为该预设默认值」或「恢复方案标准默认值」。
 3. **第三层（底层 [device_config.json](software/device_config.json)）**：
    - 存放视觉配色与像素尺寸、提示音频率、fNIRS 饱和阈值、Trigger 编码表（界面隐藏防手滑误改）。
 
@@ -119,7 +123,7 @@ python -X utf8 self_dataset_acq/software/mi_acquisition_app.py
 
 1. 点 **「启动实验（自动连 5566）」** 后进入等待屏，程序会自动完成：
    - 自动连接 NirScan `5566` 端口；
-   - 自动订阅 Dell `eego` LSL 全通道流。
+   - 自动订阅选定 EEG 主机的 `eego` LSL 全通道流。
 2. 当屏幕提示 **`fNIRS TCP 5566 已连上！请到 NirScan 电脑关闭弹窗并点击『开始采集』`** 时，去 NirScan 电脑点击 **「开始采集」**。
 3. 屏幕底部两盏状态灯均变绿且显示 **「双模态设备已全部就绪！」** 后，主试按 **`Space`** 正式开始流程。
 4. **全程不要在 NirScan 或 `eego` 上手动停止采集**，直到 5 个 Run 全部完成并看到「全部实验流程已完成！」提示后再去两边点停止（并建议在 NirScan 导出 `.nirs` 作冷备）。
@@ -230,7 +234,7 @@ fnirs_mark_raw = np.concatenate([np.load(session_dir / s["fnirs_file"])["mark"] 
 | 现象 | 根因 | 解决步骤 |
 | --- | --- | --- |
 | 启动提示「未能自动连接到 NirScan TCP 5566」 | 两机不在同一局域网、NirScan 服务未开、或 `当前连接` 被旧进程占住 | 核对两机同连实验室 Wi-Fi；在 NirScan `TCP通讯` 点「停止」再点「启动」清空旧槽位；关闭弹窗后重开本程序 |
-| 提示「检测到 EE225 处于 idle」 | Dell `eego` 停在 Welcome 页或放大器未进入采集预览 | 在 Dell `eego` 确认右下角 `AMP` 为绿，点击左上角 **`Home → Acquire`**，本机自动继续 |
+| 提示「检测到 ... 处于 idle」 | EEG 采集机 `eego` 停在 Welcome 页或放大器未进入采集预览 | 在对应 EEG 采集机的 `eego` 确认右下角 `AMP` 为绿，点击左上角 **`Home → Acquire`**，本机自动继续 |
 | fNIRS 报 `OnDataError code=2: Data Received before SD` | 在本程序连上 `5566` 之前就已经点了 NirScan「开始采集」 | 先在 NirScan 点「停止采集」，启动本程序连上 `5566` 后，再在 NirScan 点「开始采集」 |
 | fNIRS 报 `OnDataError code=3: Frame Length and SD mismatch` | 误加载了 NDI V1.4.1 DLL | 检查环境变量 `NIRSCAN_NDI_DLL_DIR` 未指向 V1.4.1，确保优先使用 `data/self_collected/vendor/ndi_v1.3.2/DLL` |
 | Run 间状态灯显示 `fNIRS 饱和(>=1799)列` 偏多 | 光极漏光或受试者皮肤过薄/增益偏高 | 趁 Run 间休息微调对应光极压紧度与遮光帽（不关闭采集流），并在问卷备注栏登记 |

@@ -2,7 +2,7 @@
 """EEG (ANT Neuro eego LSL 全通道含 BIP) + fNIRS (慧创 NirScan NDI V1.3.2 自动连 5566) 后台同步采集引擎。
 
 核心特性：
-1. 启动即自动连接 NirScan TCP 5566 与 Dell EEG LSL，全程不断链；
+1. 启动即自动连接 NirScan TCP 5566 与选定 EEG 主机（ANT Neuro eego LSL），全程不断链；
 2. EEG LSL 自动解析 XML 全通道元数据（兼容 64 ref + trig + cnt = 66 ch，或含 24 BIP = 90 ch 等任意配置）；
 3. 支持按阶段/Run 原子切片即时落盘（segments/<stage>_eeg.npz / _fnirs.npz / _qc.json），防止中途意外丢失已完成数据；
 4. 实时维护 events.csv、trials.csv（完整覆盖方案要求全部字段，严格区分 fNIRS 设备时间与主机 TCP 到达时间）与 run_ratings.csv；
@@ -111,12 +111,32 @@ def _dotnet_1d_to_numpy(arr: Any) -> np.ndarray | None:
     return out
 
 
+def _host_matches(
+    stream_host: str,
+    target_host: str | None,
+    stream_name: str = "",
+    source_id: str = "",
+) -> bool:
+    """按目标主机名匹配 LSL 流（大小写不敏感，兼容 .local 后缀与 eego_<host> 命名）。"""
+    if not target_host:
+        return True
+    th = target_host.strip().lower()
+    if not th:
+        return True
+    sh = (stream_host or "").strip().lower()
+    if sh:
+        return sh == th or sh.startswith(th + ".") or (th in sh)
+    return th in (stream_name or "").lower() or th in (source_id or "").lower()
+
+
 class LiveEegRecorder:
-    """自适应全通道（含 BIP）EEG LSL 后台采集器，支持持续运行 + 按阶段切片落盘。"""
+    """自适应全通道（含 BIP）EEG LSL 后台采集器，支持按主机名选择与按阶段切片落盘。"""
 
     def __init__(self, eeg_cfg: dict[str, Any]) -> None:
         self.cfg = eeg_cfg
         self.stream_name: str | None = eeg_cfg.get("stream_name")
+        self.target_hostname: str | None = (str(eeg_cfg.get("hostname")).strip() or None) if eeg_cfg.get("hostname") else None
+        self.station_label: str = str(eeg_cfg.get("station_label") or self.target_hostname or "EEG 主机")
         self.stream_type: str = str(eeg_cfg.get("stream_type") or "EEG")
         self.connect_timeout_s: float = float(eeg_cfg.get("connect_timeout_s", 8.0))
         self.high_amp_warn_uv: float = float(eeg_cfg.get("high_amp_warn_uv", 250.0))
@@ -147,28 +167,43 @@ class LiveEegRecorder:
 
     def connect(self, wait_sec: float = 0.0, stop_flag: threading.Event | None = None) -> bool:
         t0 = time.perf_counter()
-        self.status_msg = "正在搜索 Dell eego LSL 流..."
+        self.status_msg = f"正在搜索 {self.station_label} LSL 流..."
         while True:
             if stop_flag is not None and stop_flag.is_set():
                 return False
             if self.stream_name:
-                streams = [
+                all_eeg = [
                     s for s in pylsl.resolve_byprop("name", self.stream_name, timeout=min(self.connect_timeout_s, 2.5))
                     if s.type() == self.stream_type and s.channel_count() > 0
                 ]
             else:
-                streams = [
+                all_eeg = [
                     s for s in pylsl.resolve_byprop("type", self.stream_type, timeout=min(self.connect_timeout_s, 2.5))
                     if s.channel_count() > 0
                 ]
+            streams = [
+                s for s in all_eeg
+                if _host_matches(s.hostname(), self.target_hostname, s.name(), s.source_id())
+            ]
             if streams:
                 break
             all_s = pylsl.resolve_streams(wait_time=0.8)
-            idle_ee = [s for s in all_s if s.type().lower() == "idle"]
+            idle_ee = [
+                s for s in all_s
+                if s.type().lower() == "idle"
+                and _host_matches(s.hostname(), self.target_hostname, s.name(), s.source_id())
+            ]
+            other_eeg = [
+                s for s in all_eeg
+                if not _host_matches(s.hostname(), self.target_hostname, s.name(), s.source_id())
+            ]
             if idle_ee:
-                self.status_msg = f"检测到 {idle_ee[0].name()} 处于 idle，请在 Dell eego 进入 Acquire"
+                self.status_msg = f"检测到 {self.station_label} ({idle_ee[0].name()}) 处于 idle，请在 eego 进入 Acquire"
+            elif other_eeg and self.target_hostname:
+                other_hosts = ", ".join(sorted({(s.hostname() or s.name()) for s in other_eeg}))
+                self.status_msg = f"发现其他主机 EEG 流({other_hosts})，正等待目标主机 {self.target_hostname}..."
             else:
-                self.status_msg = "未发现 EEG LSL 流（请确认 Dell eego 已进入 Acquire）"
+                self.status_msg = f"未发现 {self.station_label} 的 EEG LSL 流（请确认 eego 已进入 Acquire）"
             if wait_sec <= 0 or (time.perf_counter() - t0) >= wait_sec:
                 return False
             time.sleep(0.3)
@@ -189,6 +224,8 @@ class LiveEegRecorder:
             "channel_count": int(target.channel_count()),
             "nominal_srate": float(target.nominal_srate()),
             "hostname": target.hostname(),
+            "target_hostname": self.target_hostname,
+            "station_label": self.station_label,
             "source_id": target.source_id(),
             "ref_count": len(self.ref_cols),
             "bip_count": len(self.bip_cols),
@@ -198,8 +235,9 @@ class LiveEegRecorder:
         }
         self.inlet.flush()
         self.connected = True
+        host_tag = f"@{target.hostname()}" if target.hostname() else ""
         self.status_msg = (
-            f"已连接 {target.name()} ({target.channel_count()}ch: "
+            f"已连接 {target.name()}{host_tag} ({target.channel_count()}ch: "
             f"{len(self.ref_cols)}ref+{len(self.bip_cols)}bip, {target.nominal_srate():.0f}Hz)"
         )
         self._stop.clear()
@@ -875,6 +913,8 @@ class DualModalSessionManager:
         session_id: str,
         mode: str = "live",
         fnirs_ip: str | None = None,
+        eeg_hostname: str | None = None,
+        eeg_station_label: str | None = None,
     ) -> None:
         self.cfg = cfg
         self.session_dir = session_dir
@@ -884,6 +924,8 @@ class DualModalSessionManager:
         self.session_id = session_id
         self.mode = mode  # live / mock / demo
         self.fnirs_ip = fnirs_ip
+        self.eeg_hostname = (eeg_hostname.strip() or None) if eeg_hostname else None
+        self.eeg_station_label = eeg_station_label or self.eeg_hostname or "EEG 主机"
 
         self.t_exp_origin = time.perf_counter()
         self._event_seq = 0
@@ -913,7 +955,7 @@ class DualModalSessionManager:
             csv.DictWriter(f, fieldnames=RUN_RATINGS_FIELDS).writeheader()
 
     def connect_devices_async(self, stop_flag: threading.Event | None = None) -> tuple[threading.Thread, dict[str, Any]]:
-        """在后台线程中自动连接 NirScan 5566 与 Dell EEG LSL，供 GUI 等待屏实时轮询状态。"""
+        """在后台线程中自动连接 NirScan 5566 与选定 EEG 主机（eego LSL），供 GUI 等待屏实时轮询状态。"""
         state: dict[str, Any] = {"done": False, "error": None}
 
         def _worker() -> None:
@@ -927,6 +969,8 @@ class DualModalSessionManager:
                     time.sleep(0.3)
                     eeg_cfg = dict(self.cfg["eeg"])
                     eeg_cfg["stream_name"] = self._mock_eeg_outlet.name
+                    eeg_cfg["hostname"] = None
+                    eeg_cfg["station_label"] = "模拟 EEG"
                     self.fnirs = MockFnirsRecorder(sat_threshold=float(self.cfg["fnirs"].get("saturation_threshold", 1799.0)))
                     self.fnirs.connect()
                     self.eeg = LiveEegRecorder(eeg_cfg)
@@ -941,10 +985,13 @@ class DualModalSessionManager:
                 self.fnirs.connect(
                     wait_connect_sec=float(self.cfg["fnirs"].get("wait_connect_sec", 20.0)),
                 )
-                # 步骤 2 自动连接 Dell eego LSL 全通道（含 BIP）
-                self.eeg = LiveEegRecorder(self.cfg["eeg"])
+                # 步骤 2 自动连接选定 EEG 主机 eego LSL 全通道（含 BIP）
+                eeg_cfg = dict(self.cfg["eeg"])
+                eeg_cfg["hostname"] = self.eeg_hostname
+                eeg_cfg["station_label"] = self.eeg_station_label
+                self.eeg = LiveEegRecorder(eeg_cfg)
                 ok_eeg = self.eeg.connect(
-                    wait_sec=float(self.cfg["eeg"].get("wait_eeg_sec", 120.0)),
+                    wait_sec=float(eeg_cfg.get("wait_eeg_sec", 120.0)),
                     stop_flag=stop_flag,
                 )
                 if not ok_eeg:

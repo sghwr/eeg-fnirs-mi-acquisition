@@ -167,17 +167,42 @@ def launch_config_dialog(cfg: dict[str, Any]) -> dict[str, Any] | None:
         default_key = preset_keys[0]
 
     mode_map = {
-        "真机双模态采集（自动连 NirScan 5566 + Dell EEG）": "live",
+        "真机双模态采集（自动连 NirScan 5566 + EEG LSL）": "live",
         "本机模拟自测（90ch EEG + 11Hz fNIRS，无真机验收）": "mock",
         "纯视觉演示模式（不连任何设备）": "demo",
     }
     mode_labels = list(mode_map.keys())
     display_labels = [f"屏幕 {i+1} ({w}×{h})" for i, (w, h) in enumerate(displays)]
 
+    eeg_stations = list(cfg.get("eeg", {}).get("stations") or [])
+    if not eeg_stations:
+        eeg_stations = [
+            {
+                "key": "desktop_2p73h8h",
+                "label": "新 EEG 主机（DESKTOP-2P73H8H / eego 1.11）",
+                "hostname": "DESKTOP-2P73H8H",
+            },
+            {
+                "key": "dell_68d7qf9",
+                "label": "Dell 笔记本（DESKTOP-68D7QF9 / eego 1.9.1）",
+                "hostname": "DESKTOP-68D7QF9",
+            },
+            {
+                "key": "auto",
+                "label": "自动匹配（任意在线 eego LSL 流）",
+                "hostname": None,
+            },
+        ]
+    station_labels = [str(s["label"]) for s in eeg_stations]
+    station_by_label = {str(s["label"]): s for s in eeg_stations}
+    default_station_key = str(cfg.get("eeg", {}).get("default_station") or eeg_stations[0]["key"])
+    default_station = next((s for s in eeg_stations if s.get("key") == default_station_key), eeg_stations[0])
+
     # ---- 变量绑定 ----
     var_sub = tk.StringVar(value="sub-01")
     var_ses = tk.StringVar(value="ses-01")
     var_mode = tk.StringVar(value=mode_labels[0])
+    var_eeg_station = tk.StringVar(value=str(default_station["label"]))
     var_preset = tk.StringVar(value=cfg["presets"][default_key]["label"])
     var_start_run = tk.IntVar(value=1)
     var_display = tk.StringVar(value=display_labels[-1])  # 若插副屏默认选最后一块屏，单屏则屏幕 1
@@ -309,17 +334,21 @@ def launch_config_dialog(cfg: dict[str, Any]) -> dict[str, Any] | None:
     cb_mode = ttk.Combobox(lf_basic, textvariable=var_mode, values=mode_labels, state="readonly", width=48)
     cb_mode.grid(row=1, column=1, columnspan=3, sticky="w", **pad)
 
-    ttk.Label(lf_basic, text="实验预设方案:").grid(row=2, column=0, sticky="e", **pad)
+    ttk.Label(lf_basic, text="EEG 采集主机:").grid(row=2, column=0, sticky="e", **pad)
+    cb_eeg = ttk.Combobox(lf_basic, textvariable=var_eeg_station, values=station_labels, state="readonly", width=48)
+    cb_eeg.grid(row=2, column=1, columnspan=3, sticky="w", **pad)
+
+    ttk.Label(lf_basic, text="实验预设方案:").grid(row=3, column=0, sticky="e", **pad)
     cb_preset = ttk.Combobox(lf_basic, textvariable=var_preset, values=preset_labels, state="readonly", width=48)
-    cb_preset.grid(row=2, column=1, columnspan=3, sticky="w", **pad)
+    cb_preset.grid(row=3, column=1, columnspan=3, sticky="w", **pad)
     cb_preset.bind("<<ComboboxSelected>>", lambda _e: apply_preset_to_vars(label_to_key[var_preset.get()]))
 
-    ttk.Label(lf_basic, text="刺激显示器:").grid(row=3, column=0, sticky="e", **pad)
+    ttk.Label(lf_basic, text="刺激显示器:").grid(row=4, column=0, sticky="e", **pad)
     ttk.Combobox(lf_basic, textvariable=var_display, values=display_labels, state="readonly", width=22).grid(
-        row=3, column=1, sticky="w", **pad
+        row=4, column=1, sticky="w", **pad
     )
     opt_bar = ttk.Frame(lf_basic)
-    opt_bar.grid(row=3, column=2, columnspan=2, sticky="w", **pad)
+    opt_bar.grid(row=4, column=2, columnspan=2, sticky="w", **pad)
     ttk.Checkbutton(opt_bar, text="全屏呈现", variable=var_fullscreen).pack(side="left", padx=(0, 12))
     ttk.Checkbutton(opt_bar, text="静音", variable=var_mute).pack(side="left")
 
@@ -410,7 +439,7 @@ def launch_config_dialog(cfg: dict[str, Any]) -> dict[str, Any] | None:
 
     adv_btns = ttk.Frame(lf_adv)
     adv_btns.grid(row=len(adv_fields), column=0, columnspan=4, sticky="e", pady=(6, 0))
-    ttk.Button(adv_btns, text="恢复学姐方案标准值", command=on_restore_std).pack(side="left", padx=6)
+    ttk.Button(adv_btns, text="恢复方案标准默认值", command=on_restore_std).pack(side="left", padx=6)
     ttk.Button(adv_btns, text="保存为该预设默认值", command=on_save_preset).pack(side="left")
 
     # 底部启动按钮
@@ -424,10 +453,14 @@ def launch_config_dialog(cfg: dict[str, Any]) -> dict[str, Any] | None:
             if params["stages"]["formal_runs"] and start_run > params["structure"]["n_runs"]:
                 raise ValueError(f"起始 Run ({start_run}) 不能大于总 Run 数 ({params['structure']['n_runs']})。")
             disp_idx = display_labels.index(var_display.get())
+            sel_station = station_by_label.get(var_eeg_station.get(), default_station)
             result = {
                 "subject_id": sub_id,
                 "session_id": ses_id,
                 "mode": mode_map[var_mode.get()],
+                "eeg_station_key": str(sel_station.get("key") or "auto"),
+                "eeg_hostname": sel_station.get("hostname"),
+                "eeg_station_label": str(sel_station.get("label") or "EEG 主机"),
                 "preset_key": label_to_key[var_preset.get()],
                 "params": params,
                 "start_run": start_run,
@@ -734,6 +767,7 @@ class StimulusRunner:
     def wait_devices_ready(self) -> None:
         stop_evt = threading.Event()
         _, conn_state = self.rec.connect_devices_async(stop_flag=stop_evt)
+        eeg_label = str(self.opts.get("eeg_station_label") or self.opts.get("eeg_hostname") or "EEG 主机")
 
         while True:
             st = self.rec.get_live_status()
@@ -743,7 +777,7 @@ class StimulusRunner:
                     [
                         ("设备连接失败", self.f_title, self.err),
                         (str(conn_state["error"])[:90], self.f_small, self.fg),
-                        ("请检查 NirScan 5566 与 Dell eego Acquire 后按 ESC 退出重开", self.f_small, self.muted),
+                        (f"请检查 NirScan 5566 与 {eeg_label} 的 eego Acquire 后按 ESC 退出重开", self.f_small, self.muted),
                     ]
                 )
             elif st["ready_to_start"]:
@@ -759,7 +793,7 @@ class StimulusRunner:
                 tip = (
                     "fNIRS TCP 5566 已连上！请到 NirScan 电脑关闭弹窗并点击『开始采集』"
                     if st["fnirs"]["connected"] and not st["fnirs"]["stream_ready"]
-                    else "正在自动连接 NirScan TCP 5566 与 Dell eego LSL..."
+                    else f"正在自动连接 NirScan TCP 5566 与 {eeg_label}..."
                 )
                 self._blit_center_lines(
                     [
@@ -1177,6 +1211,8 @@ def main() -> int:
     parser.add_argument("--preset", type=str, default=None, help="实验预设名（默认取 device_config.json 的 default_preset）")
     parser.add_argument("--start-run", type=int, default=1, help="起始 Run 编号（断点续采）")
     parser.add_argument("--fnirs-ip", type=str, default=None, help="手动指定 NirScan IP（默认留空自动连 5566）")
+    parser.add_argument("--eeg-station", type=str, default=None, help="EEG 主机预设 key（如 desktop_2p73h8h / dell_68d7qf9 / auto）")
+    parser.add_argument("--eeg-host", type=str, default=None, help="直接指定 EEG 采集主机名（覆盖 --eeg-station，如 DESKTOP-2P73H8H）")
     parser.add_argument("--display", type=int, default=0, help="刺激显示器编号（0 起）")
     parser.add_argument("--windowed", action="store_true", help="窗口化运行（便于调试）")
     parser.add_argument("--mute", action="store_true", help="关闭提示音")
@@ -1186,10 +1222,28 @@ def main() -> int:
     cfg = load_full_config()
     if args.no_gui:
         pkey = args.preset or cfg.get("default_preset", "standard_4s_10_12")
+        stations = list(cfg.get("eeg", {}).get("stations") or [])
+        s_key = args.eeg_station or str(cfg.get("eeg", {}).get("default_station") or "auto")
+        matched_st = next((s for s in stations if s.get("key") == s_key), None)
+        if args.eeg_host is not None:
+            eeg_hostname = args.eeg_host.strip() or None
+            eeg_station_key = "custom" if eeg_hostname else "auto"
+            eeg_station_label = eeg_hostname or "自动匹配（任意在线 eego LSL 流）"
+        elif matched_st is not None:
+            eeg_hostname = matched_st.get("hostname")
+            eeg_station_key = str(matched_st.get("key") or "auto")
+            eeg_station_label = str(matched_st.get("label") or "EEG 主机")
+        else:
+            eeg_hostname = cfg.get("eeg", {}).get("hostname")
+            eeg_station_key = "auto"
+            eeg_station_label = str(eeg_hostname or "EEG 主机")
         launch_opts = {
             "subject_id": sanitize_subject_id(args.subject),
             "session_id": sanitize_session_id(args.session),
             "mode": args.mode,
+            "eeg_station_key": eeg_station_key,
+            "eeg_hostname": eeg_hostname,
+            "eeg_station_label": eeg_station_label,
             "preset_key": pkey,
             "params": get_preset_params(cfg, pkey),
             "start_run": max(1, args.start_run),
@@ -1215,6 +1269,9 @@ def main() -> int:
         "subject_id": launch_opts["subject_id"],
         "session_id": launch_opts["session_id"],
         "mode": launch_opts["mode"],
+        "eeg_station_key": launch_opts.get("eeg_station_key"),
+        "eeg_hostname": launch_opts.get("eeg_hostname"),
+        "eeg_station_label": launch_opts.get("eeg_station_label"),
         "preset_key": launch_opts["preset_key"],
         "start_run": launch_opts["start_run"],
         "params": launch_opts["params"],
@@ -1234,6 +1291,8 @@ def main() -> int:
         session_id=launch_opts["session_id"],
         mode=launch_opts["mode"],
         fnirs_ip=launch_opts.get("fnirs_ip"),
+        eeg_hostname=launch_opts.get("eeg_hostname"),
+        eeg_station_label=launch_opts.get("eeg_station_label"),
     )
     runner: StimulusRunner | None = None
     exit_code = 0
