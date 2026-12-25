@@ -267,11 +267,11 @@ class LiveEegRecorder:
                 meta.append({"col": idx, "label": label, "type": ctype or "unknown", "unit": unit})
                 if ctype == "counter":
                     counter_col = idx
-                elif ctype == "trigger":
+                elif ctype in ("trigger", "trg"):
                     trigger_col = idx
                 elif ctype in ("bip", "bipolar", "eog", "emg", "aux"):
                     bip_cols.append(idx)
-                elif ctype in ("ref", "eeg"):
+                elif ctype in ("ref", "referential", "eeg"):
                     ref_cols.append(idx)
         except Exception:
             pass
@@ -314,8 +314,9 @@ class LiveEegRecorder:
                     high_amp = 0
                     if self.ref_cols and arr.shape[0] >= 4:
                         ref_slice = arr[:, self.ref_cols]
-                        # eego 单位为 V，转为 uV 估算去均值峰峰值/标准差告警
-                        stds_uv = np.std(ref_slice, axis=0) * 1e6
+                        # eego 1.9.1 实发单位为 V（满量程 ~0.084），eego 1.11 XML 标 Volt 但实发为 uV（满量程 ~83886）
+                        scale = 1.0 if float(np.max(np.abs(ref_slice))) > 1.0 else 1e6
+                        stds_uv = np.std(ref_slice, axis=0) * scale
                         high_amp = int(np.sum(stds_uv > self.high_amp_warn_uv))
 
                     with self._lock:
@@ -376,6 +377,7 @@ class LiveEegRecorder:
         qc: dict[str, Any] = {
             "n_samples": int(len(ts_local)),
             "shape": list(data.shape),
+            "has_counter": self.counter_col is not None,
             "counter_drops": int(seg_drops),
             "ref_count": len(self.ref_cols),
             "bip_count": len(self.bip_cols),
@@ -403,7 +405,8 @@ class LiveEegRecorder:
 
     def get_live_status(self) -> dict[str, Any]:
         age_s = (pylsl.local_clock() - self.last_chunk_lsl) if self.last_chunk_lsl > 0 else 999.0
-        alive = self.connected and age_s < 2.0
+        # eego 1.11 实测按 1024 样本/包（~2.05s）推送，存活阈值放宽至 5.0s 避免假红灯
+        alive = self.connected and age_s < 5.0
         return {
             "connected": self.connected,
             "alive": alive,
@@ -1210,8 +1213,10 @@ class DualModalSessionManager:
                     fn_t_start = float(fqc["device_time_start_s"])
                 fn_t_end = float(fqc["device_time_end_s"])
 
-        if total_eeg_drops > 0:
-            counter_continuous = False
+        if eeg_c_start is None:
+            counter_continuous_val: bool | None = None
+        else:
+            counter_continuous_val = False if total_eeg_drops > 0 else counter_continuous
 
         payload = {
             "schema_version": "1.0",
@@ -1227,7 +1232,7 @@ class DualModalSessionManager:
                 "total_eeg_counter_drops": total_eeg_drops,
                 "eeg_counter_start": eeg_c_start,
                 "eeg_counter_end": eeg_c_end,
-                "eeg_counter_continuous": counter_continuous,
+                "eeg_counter_continuous": counter_continuous_val,
                 "eeg_boundary_gaps": boundary_gaps,
                 "total_fnirs_frames": total_fnirs,
                 "fnirs_time_start_s": fn_t_start,
